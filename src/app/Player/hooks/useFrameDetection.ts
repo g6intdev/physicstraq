@@ -144,8 +144,13 @@ export const useFrameDetection = (
       setFrameRate(clampFps(measured));
 
       if (isDetectingFpsRef.current) {
+        if (userInteractedRef.current) return;
         isResettingRef.current = true;
         await forcePause(video);
+        if (userInteractedRef.current) {
+          isResettingRef.current = false;
+          return;
+        }
         if (!video.paused) video.pause();
 
         video.currentTime = 0;
@@ -158,6 +163,10 @@ export const useFrameDetection = (
         if (checkInterval) clearInterval(checkInterval);
 
         setTimeout(() => {
+          if (userInteractedRef.current) {
+            isResettingRef.current = false;
+            return;
+          }
           const v = videoRef.current;
           if (v && !v.paused) v.pause();
           isResettingRef.current = false;
@@ -203,9 +212,15 @@ export const useFrameDetection = (
             if (checkInterval) clearInterval(checkInterval);
             if (detectionTimeout) clearTimeout(detectionTimeout);
 
+            // Logic inside checkInterval for reset
             if (fpsDetectedRef.current && isDetectingFpsRef.current) {
+              if (userInteractedRef.current) return;
               isResettingRef.current = true;
               await forcePause(video);
+              if (userInteractedRef.current) {
+                isResettingRef.current = false;
+                return;
+              }
               if (!video.paused) video.pause();
 
               video.currentTime = 0;
@@ -215,6 +230,10 @@ export const useFrameDetection = (
               setIsDetectingFps(false);
 
               setTimeout(() => {
+                if (userInteractedRef.current) {
+                  isResettingRef.current = false;
+                  return;
+                }
                 const v = videoRef.current;
                 if (v && !v.paused) v.pause();
                 isResettingRef.current = false;
@@ -247,7 +266,7 @@ export const useFrameDetection = (
     };
 
     const handlePlay = () => {
-      if (isResettingRef.current) {
+      if (isResettingRef.current && !userInteractedRef.current) {
         video.pause();
         return;
       }

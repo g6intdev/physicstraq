@@ -56,7 +56,7 @@ export function useAutotracker({
   }, [status, videoRef]);
 
   // Confidence threshold
-  const CONFIDENCE_THRESHOLD = 0.5;
+  const CONFIDENCE_THRESHOLD = 0.25;
 
   const startSelecting = useCallback(() => {
     console.log("Autotracker: startSelecting");
@@ -102,7 +102,9 @@ export function useAutotracker({
 
       console.log("Autotracker: Template set, starting playback");
       notifyUserInteraction(); // Ensure FPS detector knows we are busy
-      videoRef.current.play().catch(e => console.error("Autotracker: Play failed", e));
+      videoRef.current.play()
+        .then(() => console.log("Autotracker: Playback started"))
+        .catch(e => console.error("Autotracker: Play failed", e));
     } else {
       console.error("Autotracker: Failed to extract template");
       setStatus("idle");

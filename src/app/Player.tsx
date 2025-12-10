@@ -4,6 +4,8 @@ import PlayerControls from "./Player/components/PlayerControls";
 import { useFrameDetection } from "./Player/hooks/useFrameDetection";
 import { useZoomPan } from "./Player/hooks/useZoomPan";
 import { useAutotracker } from "./Player/hooks/useAutotracker";
+import { useAutotracker2 } from "./Player/hooks/useAutotracker2";
+
 import {
   clampFps,
   timeToFrame,
@@ -78,6 +80,33 @@ export default function Player({
     notifyUserInteraction
   });
 
+  const {
+    status: trackingStatus2,
+    startSelecting: startSelecting2,
+    cancelSelection: cancelSelection2,
+    confirmSelection: confirmSelection2,
+    selectionStart: selectionStart2,
+    setSelectionStart: setSelectionStart2,
+    selectionEnd: selectionEnd2,
+    setSelectionEnd: setSelectionEnd2,
+    resumeTracking: resumeTracking2,
+    setStatus: setTrackingStatus2,
+    setLastPosition: setTrackerPosition2,
+    isCvReady
+  } = useAutotracker2({
+    videoRef,
+    onAnnotate,
+    aspect,
+    frameRate: clampFps(frameRate),
+    notifyUserInteraction
+  });
+
+  // Derived combined status for UI helpers
+  const isAnyTracking = trackingStatus === 'tracking' || trackingStatus2 === 'tracking';
+  const isAnySelecting = trackingStatus === 'selecting' || trackingStatus2 === 'selecting';
+  const isAnyLost = trackingStatus === 'lost' || trackingStatus2 === 'lost';
+
+
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -114,6 +143,9 @@ export default function Player({
     // If tracking, stop it on manual seek
     if (trackingStatus === 'tracking') {
       setTrackingStatus('idle');
+    }
+    if (trackingStatus2 === 'tracking') {
+      setTrackingStatus2('idle');
     }
 
     const time = Number(e.target.value);
@@ -159,8 +191,9 @@ export default function Player({
     }
 
     // ESC to cancel selection
-    if (e.key === "Escape" && trackingStatus === 'selecting') {
-      cancelSelection();
+    if (e.key === "Escape") {
+      if (trackingStatus === 'selecting') cancelSelection();
+      if (trackingStatus2 === 'selecting') cancelSelection2();
     }
   };
 
@@ -181,6 +214,18 @@ export default function Player({
       e.stopPropagation();
       return;
     }
+
+    // Autotracker 2 selection
+    if (trackingStatus2 === 'selecting') {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const x = ((e.clientX - rect.left) / rect.width) * aspect.w;
+      const y = ((e.clientY - rect.top) / rect.height) * aspect.h;
+      setSelectionStart2({ x, y });
+      setSelectionEnd2({ x, y });
+      e.stopPropagation();
+      return;
+    }
+
     handleZoomPointerDown(e);
   };
 
@@ -203,12 +248,26 @@ export default function Player({
       return;
     }
 
+    if (trackingStatus2 === 'selecting' && selectionStart2) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const x = ((e.clientX - rect.left) / rect.width) * aspect.w;
+      const y = ((e.clientY - rect.top) / rect.height) * aspect.h;
+      setSelectionEnd2({ x, y });
+      e.stopPropagation();
+      return;
+    }
+
     handleZoomPointerMove(e);
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (trackingStatus === 'selecting' && selectionStart && selectionEnd) {
       confirmSelection();
+      e.stopPropagation();
+      return;
+    }
+    if (trackingStatus2 === 'selecting' && selectionStart2 && selectionEnd2) {
+      confirmSelection2();
       e.stopPropagation();
       return;
     }
@@ -219,7 +278,7 @@ export default function Player({
     const video = videoRef.current;
     if (!video) return;
 
-    if (trackingStatus === 'selecting') return; // Handled by pointer events
+    if (trackingStatus === 'selecting' || trackingStatus2 === 'selecting') return; // Handled by pointer events
 
     const rect = e.currentTarget.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return;
@@ -237,18 +296,13 @@ export default function Player({
     const frame = timeToFrame(video.currentTime, frameRate);
     onAnnotate(frame, { x, y });
 
-    // If tracking was lost, this manual click is the correction
+    // If tracking lost, this manual click is the correction
     if (trackingStatus === 'lost') {
-      // Resume tracking from this new position
-      // Ideally we should update the template here using the surrounding area?
-      // Check useAutotracker for resume logic
-      setTrackerPosition({ x, y }); // Update tracker's idea of where we are
-
-      // We might want to re-grab the template? 
-      // For now, let's just resume with existing template but from new pos.
-      // Actually, let's pass a small box around this click to re-learn?
-      // Or just resume.
+      setTrackerPosition({ x, y });
       resumeTracking();
+    } else if (trackingStatus2 === 'lost') {
+      setTrackerPosition2({ x, y });
+      resumeTracking2();
     } else {
       // Normal manual annotation: Step forward one frame and stay paused awaiting next click
       video.pause();
@@ -279,13 +333,23 @@ export default function Player({
         >
           {isSettingOrigin ? "Cancel" : "Change Origin"}
         </button>
-        {!['selecting', 'tracking', 'lost'].includes(trackingStatus) && (
-          <button
-            className="btn btn-sm btn-outline btn-accent"
-            onClick={startSelecting}
-          >
-            Autotrack
-          </button>
+        {!isAnySelecting && !isAnyTracking && !isAnyLost && (
+          <>
+            <button
+              className="btn btn-sm btn-outline btn-accent"
+              onClick={startSelecting}
+            >
+              Autotrack
+            </button>
+            <button
+              className="btn btn-sm btn-outline btn-secondary"
+              onClick={startSelecting2}
+              disabled={!isCvReady}
+              title={!isCvReady ? "Loading OpenCV..." : "Autotrack with OpenCV"}
+            >
+              Autotrack 2
+            </button>
+          </>
         )}
         {trackingStatus === 'tracking' && (
           <button
@@ -295,10 +359,21 @@ export default function Player({
             Stop Tracking
           </button>
         )}
-        {trackingStatus === 'selecting' && (
+        {trackingStatus2 === 'tracking' && (
+          <button
+            className="btn btn-sm btn-error"
+            onClick={() => setTrackingStatus2('idle')}
+          >
+            Stop Tracking 2
+          </button>
+        )}
+        {(trackingStatus === 'selecting' || trackingStatus2 === 'selecting') && (
           <button
             className="btn btn-sm btn-ghost"
-            onClick={cancelSelection}
+            onClick={() => {
+              cancelSelection();
+              cancelSelection2();
+            }}
           >
             Cancel
           </button>
@@ -364,14 +439,26 @@ export default function Player({
             />
           )}
 
+          {trackingStatus2 === 'selecting' && selectionStart2 && selectionEnd2 && (
+            <div
+              className="absolute border-2 border-secondary bg-secondary/20 pointer-events-none"
+              style={{
+                left: `${(Math.min(selectionStart2.x, selectionEnd2.x) / aspect.w) * 100}%`,
+                top: `${(Math.min(selectionStart2.y, selectionEnd2.y) / aspect.h) * 100}%`,
+                width: `${(Math.abs(selectionEnd2.x - selectionStart2.x) / aspect.w) * 100}%`,
+                height: `${(Math.abs(selectionEnd2.y - selectionStart2.y) / aspect.h) * 100}%`
+              }}
+            />
+          )}
+
           {/* Status Overlay */}
-          {trackingStatus === 'lost' && (
+          {isAnyLost && (
             <div className="absolute top-4 left-1/2 -translate-x-1/2 px-4 py-2 bg-error text-error-content rounded-lg shadow-lg animate-pulse font-bold">
               Tracking Lost! Click the object manually to resume.
             </div>
           )}
 
-          {trackingStatus === 'selecting' && (
+          {isAnySelecting && (
             <div className="absolute top-4 left-1/2 -translate-x-1/2 px-4 py-2 bg-info text-info-content rounded-lg shadow-lg font-bold">
               Click and drag to select the object to track.
             </div>

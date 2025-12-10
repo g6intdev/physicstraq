@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Player from "./app/Player";
 
 export default function App() {
@@ -8,17 +8,6 @@ export default function App() {
   >({});
   const [origin, setOrigin] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isSettingOrigin, setIsSettingOrigin] = useState(false);
-
-  const adjustedAnnotations = useMemo(() => {
-    const adjusted: Record<number, { x: number; y: number }> = {};
-    for (const [frame, pos] of Object.entries(annotations)) {
-      adjusted[Number(frame)] = {
-        x: pos.x - origin.x,
-        y: pos.y - origin.y,
-      };
-    }
-    return adjusted;
-  }, [annotations, origin]);
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];

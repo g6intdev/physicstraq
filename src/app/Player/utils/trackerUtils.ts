@@ -90,15 +90,19 @@ export function findTemplate(
 
     // Search bounds (in pixels)
     // We search a region around the center
-    const startX = Math.max(0, Math.floor(centerX - searchWindowSize / 2));
-    const startY = Math.max(0, Math.floor(centerY - searchWindowSize / 2));
+    // Dynamic search window size based on template size
+    // Ensure we look at least a bit outside the template
+    const dynamicSearchSize = Math.max(searchWindowSize, Math.max(template.width, template.height) * 2 + 50);
+
+    const startX = Math.max(0, Math.floor(centerX - dynamicSearchSize / 2));
+    const startY = Math.max(0, Math.floor(centerY - dynamicSearchSize / 2));
     const endX = Math.min(
       canvas.width,
-      Math.floor(centerX + searchWindowSize / 2)
+      Math.floor(centerX + dynamicSearchSize / 2)
     );
     const endY = Math.min(
       canvas.height,
-      Math.floor(centerY + searchWindowSize / 2)
+      Math.floor(centerY + dynamicSearchSize / 2)
     );
 
     const searchWidth = endX - startX;
@@ -174,9 +178,9 @@ export function findTemplate(
     // Convert to a 0-1 confidence. 
     // If avgSSD is 0 (perfect match), confidence is 1.
     // If avgSSD is huge (e.g. > 10000?), confidence is low.
-    // Heuristic: map 0-5000 range to 1-0 roughly.
+    // Heuristic: map 0-8000 range to 1-0 roughly.
     // 50^2 * 3 = 7500. A variance of 50 per channel is quite a lot.
-    const confidence = Math.max(0, 1 - avgSSD / 5000);
+    const confidence = Math.max(0, 1 - avgSSD / 8000);
 
     // Return best position in aspect coordinates
     // bestX/Y are relative to the startX/startY of the crop
