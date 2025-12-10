@@ -184,7 +184,7 @@ export default function Player({
     >
       <div
         ref={scrollRef}
-        className="relative w-full max-h-[75vh] bg-neutral overflow-auto rounded-xl shadow-lg"
+        className="relative w-full max-h-[75vh] bg-neutral overflow-auto"
       >
         <div
           className="relative flex-none mx-auto cursor-crosshair"
@@ -224,7 +224,7 @@ export default function Player({
             activeFrames={recentFrames}
             annotations={annotations}
             aspect={aspect}
-            axisPosition={isSettingOrigin ? previewOrigin ?? origin : undefined}
+            axisPosition={isSettingOrigin ? previewOrigin ?? origin : origin}
           />
         </div>
       </div>

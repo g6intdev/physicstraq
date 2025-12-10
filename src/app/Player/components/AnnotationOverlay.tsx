@@ -24,7 +24,7 @@ export default function AnnotationOverlay({
     >
       {/* Axis Lines */}
       {axisPosition && (
-        <g stroke="lime" strokeWidth="1.5" strokeDasharray="4 4">
+        <g stroke="purple" strokeWidth="1.5" strokeDasharray="4 4">
           <line x1={0} y1={axisPosition.y} x2={aspect.w} y2={axisPosition.y} />
           <line x1={axisPosition.x} y1={0} x2={axisPosition.x} y2={aspect.h} />
         </g>
