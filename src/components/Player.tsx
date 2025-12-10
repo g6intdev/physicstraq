@@ -148,7 +148,7 @@ export default function Player({ videoUrl }: PlayerProps) {
           <input
             className="range flex-1"
             type="range"
-            min={0.5}
+            min={0.1}
             max={10}
             step={0.05}
             value={mediaScale}
