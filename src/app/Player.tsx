@@ -202,24 +202,30 @@ export default function Player({
     containerRef.current?.focus();
   }, [videoUrl]);
 
+  const ignoreClickRef = useRef(false);
+  const dragStartRef = useRef<{ x: number; y: number } | null>(null);
+  const dragStartRef2 = useRef<{ x: number; y: number } | null>(null);
+
   // Pointer Handling merged with Zoom/Pan
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (trackingStatus === 'selecting') {
+    ignoreClickRef.current = false;
+    if (trackingStatus === 'selecting' || trackingStatus === 'lost') {
       const rect = e.currentTarget.getBoundingClientRect();
       const x = ((e.clientX - rect.left) / rect.width) * aspect.w;
       const y = ((e.clientY - rect.top) / rect.height) * aspect.h;
+      dragStartRef.current = { x, y };
       setSelectionStart({ x, y });
       setSelectionEnd({ x, y });
-      // Stop propagation to prevent panning while dragging selection
       e.stopPropagation();
       return;
     }
 
     // Autotracker 2 selection
-    if (trackingStatus2 === 'selecting') {
+    if (trackingStatus2 === 'selecting' || trackingStatus2 === 'lost') {
       const rect = e.currentTarget.getBoundingClientRect();
       const x = ((e.clientX - rect.left) / rect.width) * aspect.w;
       const y = ((e.clientY - rect.top) / rect.height) * aspect.h;
+      dragStartRef2.current = { x, y };
       setSelectionStart2({ x, y });
       setSelectionEnd2({ x, y });
       e.stopPropagation();
@@ -239,16 +245,17 @@ export default function Player({
       }
     }
 
-    if (trackingStatus === 'selecting' && selectionStart) {
+    if ((trackingStatus === 'selecting' || trackingStatus === 'lost') && dragStartRef.current) {
       const rect = e.currentTarget.getBoundingClientRect();
       const x = ((e.clientX - rect.left) / rect.width) * aspect.w;
       const y = ((e.clientY - rect.top) / rect.height) * aspect.h;
+      // Ensure we keep the start point and just update the end
       setSelectionEnd({ x, y });
       e.stopPropagation();
       return;
     }
 
-    if (trackingStatus2 === 'selecting' && selectionStart2) {
+    if ((trackingStatus2 === 'selecting' || trackingStatus2 === 'lost') && dragStartRef2.current) {
       const rect = e.currentTarget.getBoundingClientRect();
       const x = ((e.clientX - rect.left) / rect.width) * aspect.w;
       const y = ((e.clientY - rect.top) / rect.height) * aspect.h;
@@ -261,13 +268,25 @@ export default function Player({
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (trackingStatus === 'selecting' && selectionStart && selectionEnd) {
+    if ((trackingStatus === 'selecting' || trackingStatus === 'lost') && dragStartRef.current) {
+      // Clean up ref
+      dragStartRef.current = null;
       confirmSelection();
+      // Clear selection UI so it doesn't linger
+      setSelectionStart(null);
+      setSelectionEnd(null);
+
+      ignoreClickRef.current = true;
       e.stopPropagation();
       return;
     }
-    if (trackingStatus2 === 'selecting' && selectionStart2 && selectionEnd2) {
+    if ((trackingStatus2 === 'selecting' || trackingStatus2 === 'lost') && dragStartRef2.current) {
+      dragStartRef2.current = null;
       confirmSelection2();
+      setSelectionStart2(null);
+      setSelectionEnd2(null);
+
+      ignoreClickRef.current = true;
       e.stopPropagation();
       return;
     }
@@ -275,6 +294,10 @@ export default function Player({
   }
 
   const handleOverlayClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (ignoreClickRef.current) {
+      ignoreClickRef.current = false;
+      return;
+    }
     const video = videoRef.current;
     if (!video) return;
 
@@ -427,7 +450,7 @@ export default function Player({
           />
 
           {/* ROI Selection Overlay */}
-          {trackingStatus === 'selecting' && selectionStart && selectionEnd && (
+          {(trackingStatus === 'selecting' || trackingStatus === 'lost') && selectionStart && selectionEnd && (
             <div
               className="absolute border-2 border-accent bg-accent/20 pointer-events-none"
               style={{
@@ -439,7 +462,7 @@ export default function Player({
             />
           )}
 
-          {trackingStatus2 === 'selecting' && selectionStart2 && selectionEnd2 && (
+          {(trackingStatus2 === 'selecting' || trackingStatus2 === 'lost') && selectionStart2 && selectionEnd2 && (
             <div
               className="absolute border-2 border-secondary bg-secondary/20 pointer-events-none"
               style={{
@@ -454,7 +477,7 @@ export default function Player({
           {/* Status Overlay */}
           {isAnyLost && (
             <div className="absolute top-4 left-1/2 -translate-x-1/2 px-4 py-2 bg-error text-error-content rounded-lg shadow-lg animate-pulse font-bold">
-              Tracking Lost! Click the object manually to resume.
+              Tracking Lost! Click to resume or drag to re-select.
             </div>
           )}
 

@@ -145,42 +145,41 @@ export function useAutotracker2({
 
       ctx.drawImage(video, 0, 0);
 
+      // After drawing video to canvas and creating src (RGBA)
       const src = cv.matFromImageData(ctx.getImageData(0, 0, canvas.width, canvas.height));
 
-      // Define ROI
+      // Convert to HSV directly (skip ROI crop for histogram — it's more stable)
+      const hsv = new cv.Mat();
+      cv.cvtColor(src, hsv, cv.COLOR_RGBA2RGB);
+      cv.cvtColor(hsv, hsv, cv.COLOR_RGB2HSV);
+
+      // Define ROI rect in full image coordinates
       const roiRect = new cv.Rect(pxX, pxY, pxW, pxH);
-      const roi = src.roi(roiRect);
 
-      const hsvRoi = new cv.Mat();
-      cv.cvtColor(roi, hsvRoi, cv.COLOR_RGBA2RGB);
-      cv.cvtColor(hsvRoi, hsvRoi, cv.COLOR_RGB2HSV);
+      // Create mask (all white in ROI, black elsewhere)
+      const mask = new cv.Mat(src.rows, src.cols, cv.CV_8U, new cv.Scalar(0));
+      cv.rectangle(mask, { x: pxX, y: pxY }, { x: pxX + pxW, y: pxY + pxH }, new cv.Scalar(255), -1);
 
-      // Mask for better histogram (filter out low saturation/value)
-      const mask = new cv.Mat();
-      const lowScalar = new cv.Scalar(0, 10, 10);
-      const highScalar = new cv.Scalar(180, 255, 255);
-      const low = new cv.Mat(hsvRoi.rows, hsvRoi.cols, hsvRoi.type(), lowScalar);
-      const high = new cv.Mat(hsvRoi.rows, hsvRoi.cols, hsvRoi.type(), highScalar);
-
-      cv.inRange(hsvRoi, low, high, mask);
-
-      // Calculate Histogram
+      // Calculate histogram ONLY on hue channel with mask
       const roiHist = new cv.Mat();
-      const hsvRoiVec = new cv.MatVector();
-      hsvRoiVec.push_back(hsvRoi);
+      const channels = [0];
+      const histSize = [180];
+      const ranges = [0, 180];
 
-      cv.calcHist(hsvRoiVec, [0], mask, roiHist, [180], [0, 180]);
+      const hsvVec = new cv.MatVector();
+      hsvVec.push_back(hsv);
+
+      cv.calcHist(hsvVec, channels, mask, roiHist, histSize, ranges, true); // ← TRUE IS THE KEY
       cv.normalize(roiHist, roiHist, 0, 255, cv.NORM_MINMAX);
 
-      // Store histogram and initial window
+      // Cleanup
+      hsv.delete();
+      mask.delete();
+      src.delete();
+      hsvVec.delete();
+
       if (roiHistRef.current) roiHistRef.current.delete();
       roiHistRef.current = roiHist;
-
-      // Note: We don't delete roiHist, we store it.
-      // We DO delete the others.
-      src.delete(); roi.delete(); hsvRoi.delete(); mask.delete();
-      low.delete(); high.delete(); hsvRoiVec.delete();
-
       trackWindowRef.current = roiRect;
 
       setLastPosition({ x: x + width / 2, y: y + height / 2 });
