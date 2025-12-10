@@ -110,8 +110,8 @@ export default function App() {
           </div>
 
 
-          <div className="p-6">
-            <div className="flex items-center gap-6">
+          <div className="p-6 w-full">
+            <div className="w-full flex flex-row items-center gap-6 justify-between">
               <button
                 onClick={() => videoRef.current?.paused ? videoRef.current?.play() : videoRef.current?.pause()}
                 className="text-4xl"
@@ -120,16 +120,16 @@ export default function App() {
               </button>
 
               <input
+                className="range flex-1"
                 type="range"
                 min={0}
                 max={duration || 0}
                 step={0.01}
                 value={currentTime}
                 onChange={handleSeek}
-                className="flex-1 range"
               />
 
-              <span className="font-mono text-sm w-28 text-right">
+              <span className="font-mono text-sm w-28 text-right justify-end">
                 {formatTime(currentTime)} / {formatTime(duration)}
               </span>
             </div>
