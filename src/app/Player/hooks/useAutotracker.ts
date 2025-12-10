@@ -9,6 +9,7 @@ type UseAutotrackerProps = {
   aspect: { w: number; h: number };
   frameRate: number;
   notifyUserInteraction: () => void;
+  onPlay?: () => void;
 };
 
 export function useAutotracker({
@@ -17,6 +18,7 @@ export function useAutotracker({
   aspect,
   frameRate,
   notifyUserInteraction,
+  onPlay,
 }: UseAutotrackerProps) {
   const [status, setStatus] = useState<TrackingStatus>("idle");
   const [template, setTemplate] = useState<Template | null>(null);
@@ -73,8 +75,8 @@ export function useAutotracker({
     setSelectionEnd(null);
   }, []);
 
-  const confirmSelection = useCallback(() => {
-    console.log("Autotracker: confirmSelection");
+  const confirmSelection = useCallback((shape: 'rectangle' | 'oval' = 'rectangle') => {
+    console.log("Autotracker: confirmSelection", shape);
     if (!videoRef.current || !selectionStart || !selectionEnd) return;
 
     const x = Math.min(selectionStart.x, selectionEnd.x);
@@ -85,7 +87,7 @@ export function useAutotracker({
     if (width === 0 || height === 0) return;
 
     const roi = { x, y, width, height };
-    const templ = extractTemplate(videoRef.current, roi, aspect);
+    const templ = extractTemplate(videoRef.current, roi, aspect, shape);
 
     if (templ) {
       setTemplate(templ);
@@ -103,7 +105,10 @@ export function useAutotracker({
       console.log("Autotracker: Template set, starting playback");
       notifyUserInteraction(); // Ensure FPS detector knows we are busy
       videoRef.current.play()
-        .then(() => console.log("Autotracker: Playback started"))
+        .then(() => {
+          console.log("Autotracker: Playback started");
+          onPlay?.();
+        })
         .catch(e => console.error("Autotracker: Play failed", e));
     } else {
       console.error("Autotracker: Failed to extract template");

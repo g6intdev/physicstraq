@@ -1,4 +1,6 @@
-export type Template = ImageData;
+export type Template = ImageData & {
+  mask?: Uint8Array; // 0 or 1 per pixel, flattened
+};
 
 export type Point = {
   x: number;
@@ -17,7 +19,8 @@ export type MatchResult = {
 export function extractTemplate(
   video: HTMLVideoElement,
   roi: { x: number; y: number; width: number; height: number },
-  aspect: { w: number; h: number }
+  aspect: { w: number; h: number },
+  shape: 'rectangle' | 'oval' = 'rectangle'
 ): Template | null {
   try {
     const canvas = document.createElement("canvas");
@@ -52,8 +55,32 @@ export function extractTemplate(
       return null;
     }
 
-    const data = ctx.getImageData(pxX, pxY, pxW, pxH);
-    console.log("Autotracker: Template extracted successfully", { w: pxW, h: pxH });
+    const data = ctx.getImageData(pxX, pxY, pxW, pxH) as Template;
+
+    if (shape === 'oval') {
+      const mask = new Uint8Array(pxW * pxH);
+      const centerX = pxW / 2;
+      const centerY = pxH / 2;
+      const radiusX = pxW / 2;
+      const radiusY = pxH / 2;
+
+      for (let y = 0; y < pxH; y++) {
+        for (let x = 0; x < pxW; x++) {
+          // Normalized distance from center
+          const dx = (x - centerX) / radiusX;
+          const dy = (y - centerY) / radiusY;
+          // Check if inside ellipse: x^2/a^2 + y^2/b^2 <= 1
+          if (dx * dx + dy * dy <= 1) {
+            mask[y * pxW + x] = 1;
+          } else {
+            mask[y * pxW + x] = 0;
+          }
+        }
+      }
+      data.mask = mask;
+    }
+
+    console.log("Autotracker: Template extracted successfully", { w: pxW, h: pxH, shape });
     return data;
   } catch (e) {
     console.error("Autotracker: Error extracting template", e);
@@ -137,11 +164,18 @@ export function findTemplate(
         // Compute SSD for this position
         // Optimization: Early exit if SSD exceeds minSSD
         let match = true;
+        let pixelCount = 0;
+        const mask = template.mask;
+
         for (let ty = 0; ty < tHeight; ty++) {
           for (let tx = 0; tx < tWidth; tx++) {
             // Template pixel index
             const tIdx = (ty * tWidth + tx) * 4;
-            // Search pixel index
+            const maskIdx = ty * tWidth + tx;
+
+            // If mask exists and pixel is outside, skip
+            if (mask && mask[maskIdx] === 0) continue;
+
             const sIdx = ((y + ty) * sWidth + (x + tx)) * 4;
 
             // Gray scale conversion for comparison is often better/faster,
@@ -151,6 +185,7 @@ export function findTemplate(
             const db = tData[tIdx + 2] - sData[sIdx + 2];
 
             currentSSD += dr * dr + dg * dg + db * db;
+            pixelCount++;
 
             if (currentSSD > minSSD) {
               match = false;
@@ -171,11 +206,20 @@ export function findTemplate(
     // Calculate confidence
     // Max possible SSD per pixel is 255^2 * 3
     // Normalized SSD: average difference per pixel
-    const numPixels = tWidth * tHeight;
-    if (numPixels === 0) return null;
+    // Actually, pixelCount is constant for a given template shape (sum of 1s in mask)
+    // Let's compute it once
+    let validPixels = 0;
+    if (template.mask) {
+      // count 1s
+      for (let i = 0; i < template.mask.length; i++) if (template.mask[i]) validPixels++;
+    } else {
+      validPixels = tWidth * tHeight;
+    }
 
-    const avgSSD = minSSD / numPixels;
-    // Convert to a 0-1 confidence. 
+    if (validPixels === 0) return null;
+
+    const avgSSD = minSSD / validPixels;
+    // Convert to a 0-1 confidence.
     // If avgSSD is 0 (perfect match), confidence is 1.
     // If avgSSD is huge (e.g. > 10000?), confidence is low.
     // Heuristic: map 0-8000 range to 1-0 roughly.
