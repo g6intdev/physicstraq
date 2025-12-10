@@ -6,6 +6,8 @@ export default function App() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
+  const [aspect, setAspect] = useState({ w: 16, h: 9 });
+  const [mediaScale, setMediaScale] = useState(1); // scales both video and overlay together
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -23,7 +25,12 @@ export default function App() {
     if (!video) return;
 
     const updateTime = () => setCurrentTime(video.currentTime);
-    const updateDuration = () => setDuration(video.duration);
+    const updateDuration = () => {
+      setDuration(video.duration);
+      if (video.videoWidth && video.videoHeight) {
+        setAspect({ w: video.videoWidth, h: video.videoHeight });
+      }
+    };
 
     video.addEventListener("timeupdate", updateTime);
     video.addEventListener("loadedmetadata", updateDuration);
@@ -77,7 +84,11 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-base-100 flex flex-col items-center justify-center" onKeyDown={handleKeyDown} tabIndex={-1}>
+    <div
+      className="min-h-screen bg-base-100 flex flex-col items-center justify-center overflow-x-hidden px-4"
+      onKeyDown={handleKeyDown}
+      tabIndex={-1}
+    >
       {!videoUrl ? (
         <input
           type="file"
@@ -87,30 +98,38 @@ export default function App() {
         />
       ) : (
         <>
-          <div className="relative">
-            <video
-              ref={videoRef}
-              src={videoUrl}
-              className="w-full h-full object-cover"
-              onPlay={() => setIsPlaying(true)}
-              onPause={() => setIsPlaying(false)}
-              controls={false}
-            />
-            <svg
-              className="absolute inset-0 w-full h-full z-10" // Tailwind for top/left/right/bottom:0, full size, high z-index
-              viewBox="0 0 100 100" // Example viewBox; adjust to your SVG
-              fill="none"
-              stroke="white"
-              strokeWidth="2"
-            >
-              {/* Your SVG paths/shapes here, e.g.: */}
-              <circle cx="50" cy="50" r="40" />
-              <text x="50" y="55" textAnchor="middle" fontSize="20">Overlay</text>
-            </svg>
+          <div className="w-full max-w-5xl">
+            <div className="relative w-full max-h-[75vh] bg-neutral overflow-auto rounded-xl shadow-lg">
+              <div
+                className="relative flex-none mx-auto"
+                style={{
+                  width: `${mediaScale * 100}%`,
+                  aspectRatio: `${aspect.w} / ${aspect.h}`,
+                }}
+              >
+                <video
+                  ref={videoRef}
+                  src={videoUrl}
+                  className="w-full h-full object-contain"
+                  onPlay={() => setIsPlaying(true)}
+                  onPause={() => setIsPlaying(false)}
+                  controls={false}
+                />
+                <svg
+                  className="absolute inset-0 w-full h-full z-10 pointer-events-none"
+                  viewBox="0 0 100 100"
+                  fill="none"
+                  stroke="white"
+                  strokeWidth="2"
+                >
+                  <circle cx="50" cy="50" r="40" />
+                  <text x="50" y="55" textAnchor="middle" fontSize="20">Overlay</text>
+                </svg>
+              </div>
+            </div>
           </div>
 
-
-          <div className="p-6 w-full">
+          <div className="p-6 w-full max-w-5xl space-y-4">
             <div className="w-full flex flex-row items-center gap-6 justify-between">
               <button
                 onClick={() => videoRef.current?.paused ? videoRef.current?.play() : videoRef.current?.pause()}
@@ -132,6 +151,20 @@ export default function App() {
               <span className="font-mono text-sm w-28 text-right justify-end">
                 {formatTime(currentTime)} / {formatTime(duration)}
               </span>
+            </div>
+
+            <div className="flex items-center gap-4">
+              <label className="text-sm font-medium text-zinc-600 w-24">Size</label>
+              <input
+                className="range flex-1"
+                type="range"
+                min={0.5}
+                max={10}
+                step={0.05}
+                value={mediaScale}
+                onChange={(e) => setMediaScale(Number(e.target.value))}
+              />
+              <span className="w-16 text-right font-mono text-sm">{(mediaScale * 100).toFixed(0)}%</span>
             </div>
           </div>
         </>
