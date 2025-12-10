@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type PlayerProps = {
   videoUrl: string;
@@ -6,11 +6,96 @@ type PlayerProps = {
   onAnnotate: (frame: number, position: { x: number; y: number }) => void;
 };
 
-const FRAME_STEP = 1 / 30;
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 10;
 
-const timeToFrame = (time: number) => Math.round(time * 30);
+const FALLBACK_FPS = 30;
+
+const clampFps = (fps: number | null | undefined) => {
+  if (!fps || !isFinite(fps) || fps <= 0) return FALLBACK_FPS;
+  return Math.min(FALLBACK_FPS, fps);
+};
+
+const readDecodedFrames = (video: HTMLVideoElement): number | null => {
+  type VideoWithCounters = HTMLVideoElement & {
+    webkitDecodedFrameCount?: number;
+    mozDecodedFrames?: number;
+    getVideoPlaybackQuality?: () => { totalVideoFrames: number };
+  };
+
+  const v = video as VideoWithCounters;
+
+  if (typeof v.getVideoPlaybackQuality === "function") {
+    return v.getVideoPlaybackQuality().totalVideoFrames;
+  }
+
+  if (typeof v.webkitDecodedFrameCount === "number") {
+    return v.webkitDecodedFrameCount;
+  }
+
+  if (typeof v.mozDecodedFrames === "number") {
+    return v.mozDecodedFrames;
+  }
+
+  return null;
+};
+
+const measureFrameRate = async (
+  video: HTMLVideoElement
+): Promise<number | null> => {
+  const supportsRVFC = "requestVideoFrameCallback" in video;
+
+  if (supportsRVFC) {
+    return new Promise((resolve) => {
+      let startTime: number | null = null;
+      let startFrames: number | null = null;
+      let resolved = false;
+
+      const timeoutId = window.setTimeout(() => {
+        if (!resolved) {
+          resolved = true;
+          resolve(null);
+        }
+      }, 800);
+
+      const handle = (
+        _now: number,
+        metadata: VideoFrameCallbackMetadata
+      ): void => {
+        if (resolved) return;
+
+        if (startTime === null) {
+          startTime = metadata.mediaTime;
+          startFrames = metadata.presentedFrames;
+          video.requestVideoFrameCallback(handle);
+          return;
+        }
+
+        const dt = metadata.mediaTime - startTime;
+        const df = metadata.presentedFrames - (startFrames ?? 0);
+
+        if (dt > 0 && df > 0) {
+          resolved = true;
+          window.clearTimeout(timeoutId);
+          resolve(df / dt);
+          return;
+        }
+
+        video.requestVideoFrameCallback(handle);
+      };
+
+      video.requestVideoFrameCallback(handle);
+    });
+  }
+
+  const decodedFrames = readDecodedFrames(video);
+  const currentTime = (video as HTMLVideoElement).currentTime;
+  if (decodedFrames && decodedFrames > 0 && currentTime > 0) {
+    return decodedFrames / currentTime;
+  }
+
+  return null;
+};
 
 export default function Player({
   videoUrl,
@@ -25,10 +110,18 @@ export default function Player({
   const [currentTime, setCurrentTime] = useState(0);
   const [aspect, setAspect] = useState({ w: 16, h: 9 });
   const [mediaScale, setMediaScale] = useState(1); // scales both video and overlay together
+  const [frameRate, setFrameRate] = useState(FALLBACK_FPS);
+  const [isDetectingFps, setIsDetectingFps] = useState(false);
   const scaleRef = useRef(mediaScale);
   const activePointers = useRef(new Map<number, { x: number; y: number }>());
   const lastPinchDistance = useRef<number | null>(null);
   const lastPinchCenter = useRef<{ x: number; y: number } | null>(null);
+  const fpsRef = useRef(frameRate);
+  const fpsDetectedRef = useRef(false);
+  const autoPlayStartedRef = useRef(false);
+  const userInteractedRef = useRef(false);
+  const isDetectingFpsRef = useRef(false);
+  const isResettingRef = useRef(false);
 
   const clampScale = (value: number) =>
     Math.min(MAX_SCALE, Math.max(MIN_SCALE, value));
@@ -36,6 +129,17 @@ export default function Player({
   useEffect(() => {
     scaleRef.current = mediaScale;
   }, [mediaScale]);
+
+  useEffect(() => {
+    fpsRef.current = frameRate;
+  }, [frameRate]);
+
+  const frameStep = useMemo(() => 1 / clampFps(frameRate), [frameRate]);
+
+  const timeToFrame = useCallback(
+    (time: number) => Math.round(time * clampFps(frameRate)),
+    [frameRate]
+  );
 
   useEffect(() => {
     const video = videoRef.current;
@@ -51,12 +155,228 @@ export default function Player({
 
     video.addEventListener("timeupdate", updateTime);
     video.addEventListener("loadedmetadata", updateDuration);
-    video.addEventListener("play", () => setIsPlaying(true));
+    video.addEventListener("play", () => {
+      // Don't update playing state if we're resetting
+      if (!isResettingRef.current) {
+        setIsPlaying(true);
+      } else {
+        // Force pause if play event fires during reset
+        video.pause();
+      }
+    });
     video.addEventListener("pause", () => setIsPlaying(false));
 
     return () => {
       video.removeEventListener("timeupdate", updateTime);
       video.removeEventListener("loadedmetadata", updateDuration);
+    };
+  }, [videoUrl]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    let cancelled = false;
+    let pending = false;
+    let detectionTimeout: number | null = null;
+    let checkInterval: number | null = null;
+
+    // Force pause video and verify it's paused
+    const forcePause = async (v: HTMLVideoElement): Promise<void> => {
+      // Multiple pause attempts to ensure it sticks
+      v.pause();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (!v.paused) {
+        v.pause();
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      if (!v.paused) {
+        v.pause();
+      }
+    };
+
+    const detect = async () => {
+      if (pending || fpsDetectedRef.current) return;
+      pending = true;
+      const measured = await measureFrameRate(video);
+      pending = false;
+      if (cancelled || measured === null) return;
+      
+      fpsDetectedRef.current = true;
+      setFrameRate(clampFps(measured));
+      
+      // If we were auto-detecting, reset video to 0s and restore visibility
+      if (isDetectingFpsRef.current) {
+        isResettingRef.current = true;
+        
+        // Force pause BEFORE any other operations
+        await forcePause(video);
+        
+        // Verify paused before proceeding
+        if (!video.paused) {
+          video.pause();
+        }
+        
+        video.currentTime = 0;
+        setCurrentTime(0);
+        video.muted = false;
+        isDetectingFpsRef.current = false;
+        setIsDetectingFps(false);
+        
+        // Cleanup timers
+        if (detectionTimeout) clearTimeout(detectionTimeout);
+        if (checkInterval) clearInterval(checkInterval);
+        
+        // Final verification after a brief delay
+        setTimeout(() => {
+          const v = videoRef.current;
+          if (v && !v.paused) {
+            v.pause();
+          }
+          isResettingRef.current = false;
+        }, 50);
+      }
+    };
+
+    const startAutoDetection = async () => {
+      if (fpsDetectedRef.current || autoPlayStartedRef.current || userInteractedRef.current) return;
+      autoPlayStartedRef.current = true;
+      isDetectingFpsRef.current = true;
+      setIsDetectingFps(true);
+      video.muted = true;
+      
+      // Store original time
+      const originalTime = video.currentTime;
+      
+      try {
+        await video.play();
+        
+        // Wait up to 1 second for detection
+        detectionTimeout = setTimeout(() => {
+          if (!fpsDetectedRef.current && !userInteractedRef.current && isDetectingFpsRef.current) {
+            video.pause();
+            video.currentTime = originalTime;
+            setCurrentTime(originalTime);
+            video.muted = false;
+            isDetectingFpsRef.current = false;
+            setIsDetectingFps(false);
+          }
+          if (checkInterval) clearInterval(checkInterval);
+        }, 1000);
+        
+        // Monitor for detection success
+        checkInterval = setInterval(async () => {
+          if (fpsDetectedRef.current || userInteractedRef.current) {
+            if (checkInterval) clearInterval(checkInterval);
+            if (detectionTimeout) clearTimeout(detectionTimeout);
+            
+            // If detection succeeded, reset video to 0s and restore visibility
+            if (fpsDetectedRef.current && isDetectingFpsRef.current) {
+              isResettingRef.current = true;
+              
+              // Force pause BEFORE any other operations
+              await forcePause(video);
+              
+              // Verify paused before proceeding
+              if (!video.paused) {
+                video.pause();
+              }
+              
+              video.currentTime = 0;
+              setCurrentTime(0);
+              video.muted = false;
+              isDetectingFpsRef.current = false;
+              setIsDetectingFps(false);
+              
+              // Final verification after a brief delay
+              setTimeout(() => {
+                const v = videoRef.current;
+                if (v && !v.paused) {
+                  v.pause();
+                }
+                isResettingRef.current = false;
+              }, 50);
+            }
+          }
+        }, 100);
+      } catch (err) {
+        // Playback failed (e.g., autoplay blocked), fall back to manual detection
+        isDetectingFpsRef.current = false;
+        setIsDetectingFps(false);
+        video.muted = false;
+        autoPlayStartedRef.current = false;
+      }
+    };
+
+    const handleLoaded = async () => {
+      // Reset detection state for new video
+      fpsDetectedRef.current = false;
+      autoPlayStartedRef.current = false;
+      userInteractedRef.current = false;
+      
+      // Try initial detection
+      await detect();
+      
+      // If detection failed and video has duration, auto-play to detect FPS
+      // Only if user hasn't interacted yet
+      if (!fpsDetectedRef.current && !userInteractedRef.current && video.duration > 0) {
+        startAutoDetection();
+      }
+    };
+
+    const handlePlay = () => {
+      // Prevent play events during reset
+      if (isResettingRef.current) {
+        video.pause();
+        return;
+      }
+      
+      // If this is a manual play (not auto-detection), mark user interaction
+      if (!isDetectingFpsRef.current) {
+        userInteractedRef.current = true;
+      } else {
+        // User manually played during auto-detection, stop it
+        userInteractedRef.current = true;
+        if (detectionTimeout) clearTimeout(detectionTimeout);
+        if (checkInterval) clearInterval(checkInterval);
+        isDetectingFpsRef.current = false;
+        setIsDetectingFps(false);
+        video.muted = false;
+      }
+      
+      if (!fpsDetectedRef.current && !isDetectingFpsRef.current) {
+        detect();
+      }
+    };
+
+    const handlePlaying = () => {
+      if (!fpsDetectedRef.current) {
+        detect();
+      }
+    };
+
+    const handleTimeUpdate = () => {
+      if (!fpsDetectedRef.current && !isDetectingFpsRef.current) {
+        detect();
+      }
+    };
+
+    video.addEventListener("loadedmetadata", handleLoaded);
+    video.addEventListener("play", handlePlay);
+    video.addEventListener("playing", handlePlaying);
+    video.addEventListener("timeupdate", handleTimeUpdate);
+
+    // Try initial detection
+    detect();
+
+    return () => {
+      cancelled = true;
+      if (detectionTimeout) clearTimeout(detectionTimeout);
+      if (checkInterval) clearInterval(checkInterval);
+      video.removeEventListener("loadedmetadata", handleLoaded);
+      video.removeEventListener("play", handlePlay);
+      video.removeEventListener("playing", handlePlaying);
+      video.removeEventListener("timeupdate", handleTimeUpdate);
     };
   }, [videoUrl]);
 
@@ -66,6 +386,14 @@ export default function Player({
     setCurrentTime(time);
     if (videoRef.current) {
       videoRef.current.currentTime = time;
+      // Mark user interaction to prevent auto-detection interference
+      userInteractedRef.current = true;
+      // Stop auto-detection if it's running
+      if (isDetectingFpsRef.current) {
+        isDetectingFpsRef.current = false;
+        setIsDetectingFps(false);
+        videoRef.current.muted = false;
+      }
     }
   };
 
@@ -83,11 +411,11 @@ export default function Player({
     }
     if (e.key === "ArrowLeft") {
       e.preventDefault();
-      v.currentTime = Math.max(0, v.currentTime - FRAME_STEP); // ~1 frame
+      v.currentTime = Math.max(0, v.currentTime - frameStep); // ~1 frame
     }
     if (e.key === "ArrowRight") {
       e.preventDefault();
-      v.currentTime = Math.min(v.duration, v.currentTime + FRAME_STEP);
+      v.currentTime = Math.min(v.duration, v.currentTime + frameStep);
     }
     if (e.key === "j") {
       e.preventDefault();
@@ -120,7 +448,7 @@ export default function Player({
 
     // Step forward one frame and stay paused awaiting next click
     video.pause();
-    const nextTime = Math.min(video.duration, video.currentTime + FRAME_STEP);
+    const nextTime = Math.min(video.duration, video.currentTime + frameStep);
     video.currentTime = nextTime;
     setCurrentTime(nextTime);
   };
@@ -253,7 +581,17 @@ export default function Player({
             ref={videoRef}
             src={videoUrl}
             className="w-full h-full object-contain"
-            onPlay={() => setIsPlaying(true)}
+            style={{
+              opacity: isDetectingFps ? 0 : 1,
+              pointerEvents: isDetectingFps ? "none" : "auto",
+            }}
+            onPlay={() => {
+              if (isResettingRef.current) {
+                videoRef.current?.pause();
+              } else {
+                setIsPlaying(true);
+              }
+            }}
             onPause={() => setIsPlaying(false)}
             controls={false}
           />
