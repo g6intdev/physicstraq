@@ -2,9 +2,19 @@ import { useEffect, useRef, useState } from "react";
 
 type PlayerProps = {
   videoUrl: string;
+  annotations: Record<number, { x: number; y: number }>;
+  onAnnotate: (frame: number, position: { x: number; y: number }) => void;
 };
 
-export default function Player({ videoUrl }: PlayerProps) {
+const FRAME_STEP = 1 / 30;
+
+const timeToFrame = (time: number) => Math.round(time * 30);
+
+export default function Player({
+  videoUrl,
+  annotations,
+  onAnnotate,
+}: PlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -59,11 +69,11 @@ export default function Player({ videoUrl }: PlayerProps) {
     }
     if (e.key === "ArrowLeft") {
       e.preventDefault();
-      v.currentTime = Math.max(0, v.currentTime - 1 / 30); // ~1 frame
+      v.currentTime = Math.max(0, v.currentTime - FRAME_STEP); // ~1 frame
     }
     if (e.key === "ArrowRight") {
       e.preventDefault();
-      v.currentTime = Math.min(v.duration, v.currentTime + 1 / 30);
+      v.currentTime = Math.min(v.duration, v.currentTime + FRAME_STEP);
     }
     if (e.key === "j") {
       e.preventDefault();
@@ -80,6 +90,33 @@ export default function Player({ videoUrl }: PlayerProps) {
     containerRef.current?.focus();
   }, [videoUrl]);
 
+  const handleOverlayClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+
+    const x = ((e.clientX - rect.left) / rect.width) * 100;
+    const y = ((e.clientY - rect.top) / rect.height) * 100;
+    const frame = timeToFrame(video.currentTime);
+
+    onAnnotate(frame, { x, y });
+
+    // Step forward one frame and stay paused awaiting next click
+    video.pause();
+    const nextTime = Math.min(video.duration, video.currentTime + FRAME_STEP);
+    video.currentTime = nextTime;
+    setCurrentTime(nextTime);
+  };
+
+  const currentFrame = timeToFrame(currentTime);
+  const recentFrames = Object.keys(annotations)
+    .map(Number)
+    .filter((frame) => frame <= currentFrame)
+    .sort((a, b) => a - b)
+    .slice(-10);
+
   return (
     <div
       ref={containerRef}
@@ -89,11 +126,12 @@ export default function Player({ videoUrl }: PlayerProps) {
     >
       <div className="relative w-full max-h-[75vh] bg-neutral overflow-auto rounded-xl shadow-lg">
         <div
-          className="relative flex-none mx-auto"
+          className="relative flex-none mx-auto cursor-crosshair"
           style={{
             width: `${mediaScale * 100}%`,
             aspectRatio: `${aspect.w} / ${aspect.h}`,
           }}
+          onClick={handleOverlayClick}
         >
           <video
             ref={videoRef}
@@ -109,8 +147,44 @@ export default function Player({ videoUrl }: PlayerProps) {
             fill="none"
             stroke="red"
             strokeWidth="1"
+            textRendering="optimizeLegibility"
           >
-            <circle cx="50" cy="50" r="1" />
+            {recentFrames.map((frame) => {
+              const pos = annotations[frame];
+              if (!pos) return null;
+              const size = 2;
+              return (
+                <g key={frame}>
+                  <line
+                    x1={pos.x - size}
+                    y1={pos.y - size}
+                    x2={pos.x + size}
+                    y2={pos.y + size}
+                    strokeWidth="0.8"
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1={pos.x + size}
+                    y1={pos.y - size}
+                    x2={pos.x - size}
+                    y2={pos.y + size}
+                    strokeWidth="0.8"
+                    strokeLinecap="round"
+                  />
+                  <text
+                    x={pos.x + size + 0.5}
+                    y={pos.y - size - 0.5}
+                    fontSize="3.2"
+                    fontFamily='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace'
+                    fontWeight="400"
+                    fill="red"
+                    stroke="none"
+                  >
+                    {frame}
+                  </text>
+                </g>
+              );
+            })}
           </svg>
         </div>
       </div>

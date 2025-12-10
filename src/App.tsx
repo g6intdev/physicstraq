@@ -3,6 +3,9 @@ import Player from "./components/Player";
 
 export default function App() {
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [annotations, setAnnotations] = useState<
+    Record<number, { x: number; y: number }>
+  >({});
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -34,7 +37,13 @@ export default function App() {
         />
       ) : (
         <>
-          <Player videoUrl={videoUrl} />
+          <Player
+            videoUrl={videoUrl}
+            annotations={annotations}
+            onAnnotate={(frame, position) =>
+              setAnnotations((prev) => ({ ...prev, [frame]: position }))
+            }
+          />
 
           {/* Instructions */}
           <div className="text-zinc-500 text-sm font-mono space-x-4">
