@@ -12,12 +12,18 @@ type PlayerProps = {
   videoUrl: string;
   annotations: Record<number, { x: number; y: number }>;
   onAnnotate: (frame: number, position: { x: number; y: number }) => void;
+  origin: { x: number; y: number };
+  isSettingOrigin: boolean;
+  onOriginChange: (newOrigin: { x: number; y: number }) => void;
 };
 
 export default function Player({
   videoUrl,
   annotations,
   onAnnotate,
+  origin,
+  isSettingOrigin,
+  onOriginChange,
 }: PlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -26,6 +32,7 @@ export default function Player({
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
   const [aspect, setAspect] = useState({ w: 16, h: 9 });
+  const [previewOrigin, setPreviewOrigin] = useState<{ x: number; y: number } | null>(null);
 
   const {
     frameRate,
@@ -39,7 +46,7 @@ export default function Player({
     setMediaScale,
     handleWheel,
     handlePointerDown,
-    handlePointerMove,
+    handlePointerMove: handleZoomPointerMove,
     handlePointerUp,
   } = useZoomPan(scrollRef);
 
@@ -121,6 +128,18 @@ export default function Player({
     containerRef.current?.focus();
   }, [videoUrl]);
 
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isSettingOrigin) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const x = ((e.clientX - rect.left) / rect.width) * aspect.w;
+        const y = ((e.clientY - rect.top) / rect.height) * aspect.h;
+        setPreviewOrigin({ x, y });
+      }
+    }
+    handleZoomPointerMove(e);
+  };
+
   const handleOverlayClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const video = videoRef.current;
     if (!video) return;
@@ -131,6 +150,13 @@ export default function Player({
     // Map clicks into the same coordinate space the SVG renders in
     const x = ((e.clientX - rect.left) / rect.width) * aspect.w;
     const y = ((e.clientY - rect.top) / rect.height) * aspect.h;
+
+    if (isSettingOrigin) {
+      onOriginChange({ x, y });
+      setPreviewOrigin(null);
+      return;
+    }
+
     const frame = timeToFrame(video.currentTime, frameRate);
 
     onAnnotate(frame, { x, y });
@@ -198,6 +224,7 @@ export default function Player({
             activeFrames={recentFrames}
             annotations={annotations}
             aspect={aspect}
+            axisPosition={isSettingOrigin ? previewOrigin ?? origin : undefined}
           />
         </div>
       </div>

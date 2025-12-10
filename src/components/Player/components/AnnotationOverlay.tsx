@@ -3,9 +3,15 @@ type AnnotationOverlayProps = {
   activeFrames: number[];
   annotations: Record<number, { x: number; y: number }>;
   aspect: { w: number; h: number };
+  axisPosition?: { x: number; y: number };
 };
 
-export default function AnnotationOverlay({ activeFrames, annotations, aspect }: AnnotationOverlayProps) {
+export default function AnnotationOverlay({
+  activeFrames,
+  annotations,
+  aspect,
+  axisPosition,
+}: AnnotationOverlayProps) {
   return (
     <svg
       className="absolute inset-0 w-full h-full z-10 pointer-events-none"
@@ -16,6 +22,14 @@ export default function AnnotationOverlay({ activeFrames, annotations, aspect }:
       strokeWidth="1"
       textRendering="optimizeLegibility"
     >
+      {/* Axis Lines */}
+      {axisPosition && (
+        <g stroke="lime" strokeWidth="1.5" strokeDasharray="4 4">
+          <line x1={0} y1={axisPosition.y} x2={aspect.w} y2={axisPosition.y} />
+          <line x1={axisPosition.x} y1={0} x2={axisPosition.x} y2={aspect.h} />
+        </g>
+      )}
+
       {activeFrames.map((frame) => {
         const pos = annotations[frame];
         if (!pos) return null;
