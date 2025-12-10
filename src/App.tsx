@@ -50,17 +50,7 @@ export default function App() {
         />
       ) : (
         <>
-          <div className="w-full max-w-5xl flex justify-between items-center mb-4">
-            <div className="flex gap-4">
-              <button
-                onClick={() => setIsSettingOrigin(!isSettingOrigin)}
-                className={`btn btn-sm ${isSettingOrigin ? "btn-error" : "btn-primary"
-                  }`}
-              >
-                {isSettingOrigin ? "Cancel Origin Set" : "Change Origin"}
-              </button>
-            </div>
-          </div>
+
 
           <Player
             videoUrl={videoUrl}
@@ -74,6 +64,7 @@ export default function App() {
             onAnnotate={(frame, position) =>
               setAnnotations((prev) => ({ ...prev, [frame]: position }))
             }
+            onToggleOriginSet={() => setIsSettingOrigin(!isSettingOrigin)}
           />
 
           {/* Instructions */}
