@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import Player from "./components/Player";
+import Player from "./app/Player";
 
 export default function App() {
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
