@@ -290,11 +290,11 @@ export default function Player({
   return (
     <div
       ref={containerRef}
-      className="w-full max-w-5xl focus:outline-none"
+      className="w-full focus:outline-none"
       onKeyDown={handleKeyDown}
       tabIndex={-1}
     >
-      <div className="flex gap-2 mb-2">
+      <div className="navbar bg-base-100 shadow-sm">
         <button
           className={`btn btn-sm ${isSettingOrigin ? "btn-error" : "btn-outline btn-primary"}`}
           onClick={onToggleOriginSet}
@@ -302,20 +302,12 @@ export default function Player({
           {isSettingOrigin ? "Cancel" : "Change Origin"}
         </button>
         {!isAnySelecting && !isAnyTracking && !isAnyLost && (
-          <div className="join">
-            <button
-              className="btn btn-sm btn-outline btn-accent join-item"
-              onClick={startSelecting}
-            >
-              Autotrack
-            </button>
-            <div className="dropdown dropdown-hover dropdown-end join-item">
-              <div tabIndex={0} role="button" className="btn btn-sm btn-outline btn-accent m-1">▼</div>
-              <ul tabIndex={0} className="dropdown-content z-[1] menu p-2 shadow bg-base-100 rounded-box w-52">
-                <li><a onClick={() => setTrackingShape('rectangle')} className={trackingShape === 'rectangle' ? 'active' : ''}>Rectangle</a></li>
-                <li><a onClick={() => setTrackingShape('oval')} className={trackingShape === 'oval' ? 'active' : ''}>Oval</a></li>
-              </ul>
-            </div>
+          <div className="dropdown dropdown-hover">
+            <div tabIndex={0} role="button" className="btn btn-sm btn-outline btn-accent">Autotrack ▼</div>
+            <ul tabIndex={0} className="dropdown-content z-[1] menu p-2 shadow bg-base-100 rounded-box w-52">
+              <li><a onClick={() => { setTrackingShape('rectangle'); startSelecting() }} className={trackingShape === 'rectangle' ? 'active' : ''}>Rectangle</a></li>
+              <li><a onClick={() => { setTrackingShape('oval'); startSelecting() }} className={trackingShape === 'oval' ? 'active' : ''}>Oval</a></li>
+            </ul>
           </div>
         )}
         {trackingStatus === 'tracking' && (
@@ -431,10 +423,6 @@ export default function Player({
           mediaScale={mediaScale}
           onScaleChange={setMediaScale}
         />
-
-        <div className="pb-2">
-          {/* Controls moved to top */}
-        </div>
       </div>
     </div>
   );

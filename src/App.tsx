@@ -28,7 +28,7 @@ export default function App() {
 
   return (
     <div
-      className="min-h-screen bg-base-100 flex flex-col items-center justify-center overflow-x-hidden px-4"
+      className="min-h-screen bg-base-100 flex flex-col items-center justify-center overflow-x-hidden"
     >
       {!videoUrl ? (
         <input
@@ -57,7 +57,7 @@ export default function App() {
           />
 
           {/* Instructions */}
-          <div className="text-zinc-500 text-sm font-mono space-x-4">
+          <div className="text-sm font-mono space-x-4">
             <span>SPACE = play/pause</span>
             <span>← → = frame by frame</span>
             <span>J/K = ±10 frames</span>
