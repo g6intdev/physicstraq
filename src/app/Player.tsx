@@ -10,6 +10,7 @@ import {
   clampFps,
   timeToFrame,
 } from "./Player/utils";
+import Dialog from "./components/Dialog";
 
 type PlayerProps = {
   videoUrl: string;
@@ -41,6 +42,8 @@ export default function Player({
   const [aspect, setAspect] = useState({ w: 16, h: 9 });
   const [previewOrigin, setPreviewOrigin] = useState<{ x: number; y: number } | null>(null);
   const [trackingShape, setTrackingShape] = useState<'rectangle' | 'oval'>('rectangle');
+
+  const [aboutModalOpen, setAboutModalOpen] = useState(false)
 
   const {
     frameRate,
@@ -290,11 +293,19 @@ export default function Player({
   return (
     <div
       ref={containerRef}
-      className="w-full focus:outline-none"
+      className="w-full h-screen flex flex-col focus:outline-none overflow-hidden"
       onKeyDown={handleKeyDown}
       tabIndex={-1}
     >
       <div className="navbar bg-base-100 shadow-sm">
+        <button className="btn btn-ghost btn-circle text-base-content/50 hover:text-primary/80" onClick={() => setAboutModalOpen(true)} >
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24"
+            stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2"
+              d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </button>
+
         <button
           className={`btn btn-sm ${isSettingOrigin ? "btn-error" : "btn-outline btn-primary"}`}
           onClick={onToggleOriginSet}
@@ -333,7 +344,7 @@ export default function Player({
 
       <div
         ref={scrollRef}
-        className="relative w-full max-h-[75vh] bg-neutral overflow-auto"
+        className="flex-1 relative w-full overflow-auto"
       >
         <div
           className="relative flex-none mx-auto cursor-crosshair"
@@ -407,23 +418,63 @@ export default function Player({
           )}
 
         </div>
+        <div className="fixed bottom-0 w-full backdrop-blur-md bg-base-100/50">
+          <PlayerControls
+            isPlaying={isPlaying}
+            onPlayPause={() =>
+              videoRef.current?.paused
+                ? videoRef.current?.play()
+                : videoRef.current?.pause()
+            }
+            currentTime={currentTime}
+            duration={duration}
+            onSeek={handleSeek}
+            mediaScale={mediaScale}
+            onScaleChange={setMediaScale}
+          />
+        </div>
       </div>
 
-      <div className="flex gap-4 items-end">
-        <PlayerControls
-          isPlaying={isPlaying}
-          onPlayPause={() =>
-            videoRef.current?.paused
-              ? videoRef.current?.play()
-              : videoRef.current?.pause()
-          }
-          currentTime={currentTime}
-          duration={duration}
-          onSeek={handleSeek}
-          mediaScale={mediaScale}
-          onScaleChange={setMediaScale}
-        />
-      </div>
+      {/*about Modal */}
+      <Dialog open={aboutModalOpen} onClose={() => setAboutModalOpen(false)}>
+        <h1 className="text-3xl font-bold text-center">PhysicsTraq</h1>
+        <p className="text-center">Version 1.0 Beta, 11 Dec 2025 Build</p>
+        <div className="divider">COPYRIGHT INFO</div>
+        <p>Copyright (c) 2025 g6intdev</p>
+        <p>This project is licensed under the MIT license, and the source code is freely accessible at the following link.
+        </p>
+        <a className="link link-primary"
+          href="https://github.com/g6intdev/PhysicsTraq">https://github.com/g6intdev/PhysicsTraq</a>
+        <div className="divider">ABOUT</div>
+        <p>
+          PhysicsTraq is a tool for tracking the motion of objects in a video. It uses computer vision to track the objects and then uses physics to calculate the motion of the objects.
+          SPACE = play/pause
+          <br />
+          ← → = frame by frame
+          <br />
+          J/K = ±10 frames
+          <br />
+          Autotrack = rectangle or oval
+          <br />
+          Stop Tracking = stop tracking
+          <br />
+          Cancel = cancel tracking
+          <br />
+          Done = done
+        </p>
+
+        <div className="modal-action justify-center">
+          <a href="https://docs.google.com/forms/d/e/1FAIpQLSea7FPGg8jfparcjMRra1KjXl_op3Qj-nJlGTlV94EV3xGyug/viewform"
+            className="btn btn-primary">
+            <span>Send feedback</span>
+          </a>
+          <form method="dialog">
+            <button className="btn btn-ghost">
+              <span>Done</span>
+            </button>
+          </form>
+        </div>
+      </Dialog>
     </div>
   );
 }

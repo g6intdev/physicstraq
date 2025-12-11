@@ -28,7 +28,7 @@ export default function App() {
 
   return (
     <div
-      className="min-h-screen bg-base-100 flex flex-col items-center justify-center overflow-x-hidden"
+      className=""
     >
       {!videoUrl ? (
         <input
@@ -55,13 +55,6 @@ export default function App() {
             }
             onToggleOriginSet={() => setIsSettingOrigin(!isSettingOrigin)}
           />
-
-          {/* Instructions */}
-          <div className="text-sm font-mono space-x-4">
-            <span>SPACE = play/pause</span>
-            <span>← → = frame by frame</span>
-            <span>J/K = ±10 frames</span>
-          </div>
         </>
       )}
     </div>

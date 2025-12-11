@@ -42,7 +42,7 @@ export default function PlayerControls({
       </div>
 
       <div className="flex items-center gap-4">
-        <label className="text-sm font-medium text-zinc-600 w-24">Size</label>
+        <label className="text-sm font-medium w-24">Size</label>
         <input
           className="range flex-1"
           type="range"
