@@ -114,10 +114,10 @@ export function useAutotracker({
       console.error("Autotracker: Failed to extract template");
       setStatus("idle");
     }
-  }, [selectionStart, selectionEnd, videoRef, aspect, notifyUserInteraction]);
+  }, [selectionStart, selectionEnd, videoRef, aspect, notifyUserInteraction, onPlay]);
 
   // The tracking loop
-  const trackFrame = useCallback(() => {
+  const trackFrame = useCallback(function trackFrame() {
     try {
       // Read from refs to avoid dependency changes
       const currentStatus = statusRef.current;
@@ -171,7 +171,7 @@ export function useAutotracker({
     } catch (e) {
       console.error("Autotracker: logical error in trackFrame", e);
     }
-  }, [aspect]); // Dependencies that actually require loop recreation? specific video aspect? 
+  }, [aspect, videoRef]); // Dependencies that actually require loop recreation? specific video aspect?
   // Ideally trackFrame should have NO dependencies if we use refs for everything.
   // aspect is stable or ref'd? aspect is state. Let's rely on it being relatively stable or restart if it changes.
 

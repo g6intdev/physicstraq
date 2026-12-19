@@ -241,7 +241,7 @@ export const useFrameDetection = (
             }
           }
         }, 100);
-      } catch (err) {
+      } catch {
         isDetectingFpsRef.current = false;
         setIsDetectingFps(false);
         video.muted = false;

@@ -145,7 +145,8 @@ export default function Player({
       e.preventDefault();
       // If tracking lost, space might mean "resume" if we had a way to just resume
       // For now standard play/pause
-      v.paused ? v.play() : v.pause();
+      if (v.paused) v.play();
+      else v.pause();
     }
     if (e.key === "ArrowLeft") {
       e.preventDefault();
