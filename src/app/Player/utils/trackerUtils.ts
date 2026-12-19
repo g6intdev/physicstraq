@@ -164,7 +164,6 @@ export function findTemplate(
         // Compute SSD for this position
         // Optimization: Early exit if SSD exceeds minSSD
         let match = true;
-        let pixelCount = 0;
         const mask = template.mask;
 
         for (let ty = 0; ty < tHeight; ty++) {
@@ -185,7 +184,6 @@ export function findTemplate(
             const db = tData[tIdx + 2] - sData[sIdx + 2];
 
             currentSSD += dr * dr + dg * dg + db * db;
-            pixelCount++;
 
             if (currentSSD > minSSD) {
               match = false;
